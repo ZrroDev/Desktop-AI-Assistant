@@ -58,7 +58,7 @@ class PushToTalk:
 
 # Manual test: py -m src.hotkeys, then press HOTKEY with another window focused
 if __name__ == "__main__":
-    ptt = PushToTalk(lambda: print("Grabando..."), lambda: print("Soltado"))
+    ptt = PushToTalk(lambda: print("Recording..."), lambda: print("Soltado"))
     ptt.start()
     print(f"Mantén {PTT_KEY} para hablar")
     input("Press Enter to exit\n")

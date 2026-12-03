@@ -6,6 +6,7 @@ import tkinter as tk
 import unicodedata
 
 from src.assistant import ask, new_conversation, load_conversation, speaker
+from src.backend_launcher import ensure_backend, stop_backend
 from src.hotkeys import PushToTalk, start_hotkey
 from src.screen_capture import capture_screen
 from src.stt import SAMPLE_RATE, Recorder, transcribe
@@ -81,6 +82,7 @@ class InputWindow:
 
     def run(self):
         """Load the chat history, start the hotkey listener and the Tk main loop (blocks until quit)."""
+        self.backend = ensure_backend()
         load_conversation()
         self.listener = start_hotkey(lambda: self.events.put("show"))
         self.ptt = PushToTalk(lambda: self.events.put("ptt_down"), lambda: self.events.put("ptt_up"))
@@ -94,6 +96,7 @@ class InputWindow:
         self.listener.stop()
         self.ptt.stop()
         self.root.destroy()
+        stop_backend(self.backend)
 
     # --- Window actions ---
 
@@ -165,7 +168,10 @@ class InputWindow:
                 elif event == "ptt_down":
                     if not self.busy.is_set():
                         self.recorder.start()
+                        print("Recording... (release to send)")
                         self.voice_image = capture_screen()  # What the user sees while asking
+                    else:
+                        print("Still answering, try again when it finishes")
                 elif event == "ptt_up":
                     image = self.voice_image
                     self.voice_image = None  # Each screenshot is used only once
@@ -173,6 +179,7 @@ class InputWindow:
                     if audio.size < MIN_RECORDING_SECONDS * SAMPLE_RATE:
                         print("No audio recorded")
                     else:
+                        print("Recording stopped, transcribing...")
                         voice = self.voice_response.get()
                         self.busy.set()
                         threading.Thread(target=self._voice_in_background, args=(audio, voice, image), daemon=True).start()

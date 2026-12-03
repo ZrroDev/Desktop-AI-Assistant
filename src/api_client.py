@@ -43,6 +43,13 @@ def chat_stream(conversation_id, question, voice=False, image=None):
         yield from response.iter_text()
 
 
+def is_backend_up():
+    try:
+        return http_client.get("/health", timeout=1.0).is_success
+    except httpx.HTTPError:
+        return False
+
+
 if __name__ == "__main__":
     conversation = get_latest_conversation() or create_conversation()
     for text in chat_stream(conversation["id"], "Cuéntame un chiste largo"):
