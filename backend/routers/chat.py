@@ -1,5 +1,7 @@
 """Endpoints to ask the AI inside a conversation: the backend loads the history, calls the AI and saves the turn."""
 
+import itertools
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlmodel import Field, Session, SQLModel, select
@@ -45,15 +47,28 @@ def chat(conversation: ConversationDep, data: ChatRequest, session: SessionDep) 
 def chat_stream(conversation: ConversationDep, data: ChatRequest, session: SessionDep):
     """Like /chat, but sends the answer as plain text while it is generated. The turn is saved at the end."""
     history = _load_history(conversation.id, session)
-
     conversation_id = conversation.id
 
+    answer_stream = stream_answer(history, data.question, data.voice, data.image)  # Nothing runs yet
+
+    try:
+        first = next(answer_stream)  # Now the request to the AI is made
+    except LLMError as e:
+        raise HTTPException(status_code=502, detail=f"Assistant API error: {e}")
+    except StopIteration:  # The generator ended without yielding anything
+        raise HTTPException(status_code=502, detail="Assistant returned an empty answer")
+    
     def generate():
-        chunks = []
-        for text in stream_answer(history, data.question, data.voice, data.image):
-            chunks.append(text)
-            yield text  # Sent to the client right away
-        answer = "".join(chunks)
+        answer_parts = []
+        try:
+            for text in itertools.chain([first], answer_stream):
+                answer_parts.append(text)
+                yield text  # Sent to the client right away
+        except LLMError:
+            yield "\n(La respuesta se cortó por un error de la IA.)"
+            return  # Half an answer is not saved
+        
+        answer = "".join(answer_parts)
         if answer:
             session.add_all([
                 Message(conversation_id=conversation_id, role="user", content=data.question),

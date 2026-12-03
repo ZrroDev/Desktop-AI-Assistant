@@ -37,6 +37,8 @@ def chat_stream(conversation_id, question, voice=False, image=None):
     body = {"question": question, "voice": voice, "image": image}
     # No timeout: a long answer can take more than the client's default 5 seconds
     with http_client.stream("POST", url, json=body, timeout=None) as response:
+        if response.is_error:
+            response.read()  # Stream mode doesn't load the body; needed to see the backend's "detail"
         response.raise_for_status()
         yield from response.iter_text()
 

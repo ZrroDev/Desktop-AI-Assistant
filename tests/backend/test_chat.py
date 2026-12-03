@@ -31,6 +31,36 @@ def test_chat_stream_sends_text_and_saves_the_turn(client, monkeypatch):
     assert [m["content"] for m in messages] == ["Hello", "Answer to: Hello"]
 
 
+def test_chat_stream_when_ai_fails_at_start_returns_502(client, monkeypatch):
+    def failing_stream_answer(history, question, voice=False, image=None):
+        raise LLMError("AI is down")
+        yield  # Never reached, but makes this function a generator
+
+    monkeypatch.setattr(chat, "stream_answer", failing_stream_answer)
+    conversation_id = client.post("/conversations", json={}).json()["id"]
+
+    response = client.post(f"/conversations/{conversation_id}/chat/stream", json={"question": "Hello"})
+
+    assert response.status_code == 502
+    assert client.get(f"/conversations/{conversation_id}/messages").json() == []  # Nothing saved
+
+
+def test_chat_stream_when_ai_fails_midway_warns_and_saves_nothing(client, monkeypatch):
+    def failing_stream_answer(history, question, voice=False, image=None):
+        yield "Half an "
+        raise LLMError("AI is down")
+
+    monkeypatch.setattr(chat, "stream_answer", failing_stream_answer)
+    conversation_id = client.post("/conversations", json={}).json()["id"]
+
+    response = client.post(f"/conversations/{conversation_id}/chat/stream", json={"question": "Hello"})
+
+    assert response.status_code == 200  # Headers were already sent
+    assert response.text.startswith("Half an ")
+    assert "error" in response.text  # The notice you add at the end
+    assert client.get(f"/conversations/{conversation_id}/messages").json() == []
+
+
 def test_chat_sends_previous_turns_as_history(client, fake_llm):
     conversation_id = client.post("/conversations", json={}).json()["id"]
     client.post(f"/conversations/{conversation_id}/chat", json={"question": "First"})

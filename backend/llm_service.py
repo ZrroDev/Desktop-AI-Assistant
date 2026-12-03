@@ -45,13 +45,16 @@ def stream_answer(history, question, voice=False, image=None):
     """Like generate_answer, but yields the answer text piece by piece as it is generated."""
     system_prompt = _system_prompt(voice)
 
-    with client.messages.stream(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        system=system_prompt,
-        messages=history + [_user_message(question, image)]
-    ) as stream:
-        yield from stream.text_stream
+    try:
+        with client.messages.stream(
+            model=MODEL,
+            max_tokens=MAX_TOKENS,
+            system=system_prompt,
+            messages=history + [_user_message(question, image)]
+        ) as stream:
+            yield from stream.text_stream
+    except anthropic.APIError as e:
+        raise LLMError(str(e)) from e
 
 
 def _system_prompt(voice):
