@@ -37,7 +37,14 @@ def ask(question, image=None, voice=False):
                 for sentence in sentences:
                     if sentence.strip():
                         speaker.speak(sentence)
-    except httpx.HTTPError as e:
+    except httpx.HTTPStatusError as e:  # The backend answered with an error code
+        try:
+            detail = e.response.json()["detail"]
+        except (ValueError, KeyError):  # Not JSON, or no "detail" in it
+            detail = e.response.text
+        print("\n" + f"(Backend error {e.response.status_code}: {detail})")
+        return
+    except httpx.HTTPError as e:  # Couldn't talk to the backend at all
         print("\n" + f"(Error talking to the backend: {e})")
         return
 

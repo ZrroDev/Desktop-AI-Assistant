@@ -1,5 +1,6 @@
 """Start the backend as a separate process when the desktop app needs it, and stop it on exit."""
 
+import atexit
 import subprocess
 import sys
 import time
@@ -31,6 +32,7 @@ def ensure_backend():
         if process.poll() is not None:  # if already exited: bad import, port in use...
             raise RuntimeError(f"Backend exited with code {process.returncode}")
         if is_backend_up():
+            atexit.register(stop_backend, process)  # Stop it when the app exits, however it exits
             return process
         time.sleep(CHECK_INTERVAL_SECONDS)
 
