@@ -6,7 +6,7 @@ from fastapi import Depends, HTTPException
 from sqlmodel import Session
 
 from backend.db import get_session
-from backend.models import Conversation
+from backend.models import Conversation, Settings
 
 # A database session, opened before the endpoint and closed after the response
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -22,3 +22,18 @@ def get_conversation_or_404(conversation_id: int, session: SessionDep) -> Conver
 
 # An existing conversation taken from {conversation_id} in the route
 ConversationDep = Annotated[Conversation, Depends(get_conversation_or_404)]
+
+
+def get_settings(session: SessionDep) -> Settings:
+    """Load the settings row, creating it with the default values the first time."""
+    settings = session.get(Settings, 1)
+    if not settings:
+        settings = Settings()  # id=1 and the defaults come from the model
+        session.add(settings)
+        session.commit()
+        session.refresh(settings)
+    return settings
+
+
+# The app settings, always present (created on first use)
+SettingsDep = Annotated[Settings, Depends(get_settings)]

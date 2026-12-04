@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from backend import models  # noqa: F401  (registers the tables before create_db)
 from backend.db import create_db
-from backend.routers import conversations, messages, chat
+from backend.routers import conversations, chat, messages, settings 
 
 
 @asynccontextmanager
@@ -23,6 +23,7 @@ app = FastAPI(title="Desktop AI Assistant API", lifespan=lifespan)
 app.include_router(conversations.router)
 app.include_router(messages.router)
 app.include_router(chat.router)
+app.include_router(settings.router)
 
 
 @app.get("/health")

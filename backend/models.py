@@ -31,6 +31,16 @@ class Message(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now)
 
 
+class Settings(SQLModel, table=True):
+    """App settings: a single row (id=1) until there are users."""
+
+    id: int | None = Field(default=1, primary_key=True)
+    language: str = "es"
+    voice_enabled: bool = False
+    model: str | None = None  # None = the provider's default model
+    persona: str | None = None
+
+
 # --- Request bodies (no table=True: validated only, never stored as they are) ---
 
 class ConversationCreate(SQLModel):
@@ -39,3 +49,10 @@ class ConversationCreate(SQLModel):
 
 class ConversationUpdate(SQLModel):
     title: str | None = Field(default=None, min_length=1)  # Only the fields sent are changed
+
+
+class SettingsUpdate(SQLModel):
+    language: Literal["es", "en"] | None = None  # Validated here, stored as plain str; only the fields sent are changed
+    voice_enabled: bool | None = None
+    model: str | None = None
+    persona: str | None = None
