@@ -6,8 +6,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlmodel import Field, Session, SQLModel, select
 
-from backend.llm_service import LLMError, generate_answer, stream_answer
-from backend.dependencies import ConversationDep, SessionDep
+from backend.llm_service import LLMError, LLMOptions, generate_answer, stream_answer
+from backend.dependencies import ConversationDep, SessionDep, SettingsDep
 from backend.models import Message
 
 MAX_HISTORY_TURNS = 10  # 1 turn = question + answer
@@ -24,12 +24,13 @@ class ChatRequest(SQLModel):
 
 
 @router.post("")
-def chat(conversation: ConversationDep, data: ChatRequest, session: SessionDep) -> Message:
+def chat(conversation: ConversationDep, data: ChatRequest, session: SessionDep, settings: SettingsDep) -> Message:
     """Ask the AI with the conversation's last turns as context, save both messages and return the answer."""
     history = _load_history(conversation.id, session)
+    options = LLMOptions(language=settings.language, persona=settings.persona, model=settings.model)
 
     try:
-        answer = generate_answer(history, data.question, data.voice, data.image)
+        answer = generate_answer(history, data.question, data.voice, data.image, options)
     except LLMError as e:
         raise HTTPException(status_code=502, detail=f"Assistant API error: {e}")
     if not answer:
@@ -44,12 +45,13 @@ def chat(conversation: ConversationDep, data: ChatRequest, session: SessionDep) 
 
 
 @router.post("/stream")
-def chat_stream(conversation: ConversationDep, data: ChatRequest, session: SessionDep):
+def chat_stream(conversation: ConversationDep, data: ChatRequest, session: SessionDep, settings: SettingsDep):
     """Like /chat, but sends the answer as plain text while it is generated. The turn is saved at the end."""
     history = _load_history(conversation.id, session)
+    options = LLMOptions(language=settings.language, persona=settings.persona, model=settings.model)
     conversation_id = conversation.id
 
-    answer_stream = stream_answer(history, data.question, data.voice, data.image)  # Nothing runs yet
+    answer_stream = stream_answer(history, data.question, data.voice, data.image, options)  # Nothing runs yet
 
     try:
         first = next(answer_stream)  # Now the request to the AI is made

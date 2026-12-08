@@ -34,8 +34,8 @@ def fake_llm(monkeypatch):
     """Replace the real AI call with a fake that answers instantly and records what it receives."""
     calls = []
 
-    def fake_generate_answer(history, question, voice=False, image=None):
-        calls.append({"history": history, "question": question, "voice": voice, "image": image})
+    def fake_generate_answer(history, question, voice=False, image=None, options=None):
+        calls.append({"history": history, "question": question, "voice": voice, "image": image, "options": options})
         return f"Answer to: {question}"
 
     monkeypatch.setattr(chat, "generate_answer", fake_generate_answer)

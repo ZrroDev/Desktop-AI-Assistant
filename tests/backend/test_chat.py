@@ -16,7 +16,7 @@ def test_chat_returns_and_saves_the_turn(client, fake_llm):
 
 
 def test_chat_stream_sends_text_and_saves_the_turn(client, monkeypatch):
-    def fake_stream_answer(history, question, voice=False, image=None):
+    def fake_stream_answer(history, question, voice=False, image=None, options=None):
         yield "Answer "
         yield "to: "
         yield question
@@ -32,7 +32,7 @@ def test_chat_stream_sends_text_and_saves_the_turn(client, monkeypatch):
 
 
 def test_chat_stream_when_ai_fails_at_start_returns_502(client, monkeypatch):
-    def failing_stream_answer(history, question, voice=False, image=None):
+    def failing_stream_answer(history, question, voice=False, image=None, options=None):
         raise LLMError("AI is down")
         yield  # Never reached, but makes this function a generator
 
@@ -46,7 +46,7 @@ def test_chat_stream_when_ai_fails_at_start_returns_502(client, monkeypatch):
 
 
 def test_chat_stream_when_ai_fails_midway_warns_and_saves_nothing(client, monkeypatch):
-    def failing_stream_answer(history, question, voice=False, image=None):
+    def failing_stream_answer(history, question, voice=False, image=None, options=None):
         yield "Half an "
         raise LLMError("AI is down")
 
@@ -96,7 +96,7 @@ def test_chat_with_empty_question_returns_422(client, fake_llm):
 
 
 def test_chat_with_empty_answer_returns_502(client, monkeypatch):
-    monkeypatch.setattr(chat, "generate_answer", lambda history, question, voice=False, image=None: "")
+    monkeypatch.setattr(chat, "generate_answer", lambda history, question, voice=False, image=None, options=None: "")
 
     conversation_id = client.post("/conversations", json={}).json()["id"]
 
@@ -108,7 +108,7 @@ def test_chat_with_empty_answer_returns_502(client, monkeypatch):
 
 
 def test_chat_when_ai_fails_returns_502(client, monkeypatch):
-    def failing_generate_answer(history, question, voice=False, image=None):
+    def failing_generate_answer(history, question, voice=False, image=None, options=None):
         raise LLMError("AI is down")
 
     monkeypatch.setattr(chat, "generate_answer", failing_generate_answer)
@@ -133,3 +133,15 @@ def test_user_message_puts_image_before_text():
     assert message["content"][0]["type"] == "image"
     assert message["content"][0]["source"]["data"] == "abc123"
     assert message["content"][1] == {"type": "text", "text": "What is this?"}
+
+
+def test_chat_uses_saved_settings(client, fake_llm):
+    client.patch("/settings", json={"language": "en", "persona": "You are kind."})
+    conversation_id = client.post("/conversations", json={}).json()["id"]
+
+    client.post(f"/conversations/{conversation_id}/chat", json={"question": "Hi"})
+
+    options = fake_llm[0]["options"]
+    assert options.language == "en"
+    assert options.persona == "You are kind."
+    assert options.model is None

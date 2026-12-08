@@ -1,6 +1,7 @@
 """LLM calls made by the backend. The only module that knows which AI provider is used."""
 
 import anthropic
+from dataclasses import dataclass
 from dotenv import load_dotenv
 
 
@@ -9,8 +10,11 @@ class LLMError(Exception):
 
 
 # Model settings
-MODEL = "claude-opus-5-5"
-LANGUAGE_PROMPT = "Always answer in Spanish."  # PROVISIONAL
+DEFAULT_MODEL = "claude-opus-5-5"
+LANGUAGE_PROMPTS = {
+    "es": "Always answer in Spanish.",
+    "en": "Always answer in English."
+}
 # Added to the system prompt when the reply will be spoken
 VOICE_PROMPT = (
     "Your reply will be read aloud by a text-to-speech engine, so write it to be heard, not read. "
@@ -24,13 +28,21 @@ load_dotenv()  # Reads ANTHROPIC_API_KEY from .env
 client = anthropic.Anthropic()
 
 
-def generate_answer(history, question, voice=False, image=None):
+@dataclass
+class LLMOptions:
+    """What the LLM call needs from the user's settings."""
+    language: str = "es"
+    persona: str | None = None
+    model: str | None = None
+
+
+def generate_answer(history, question, voice=False, image=None, options: LLMOptions | None = None):
     """Send the history plus the new question to the AI and return the answer text."""
-    system_prompt = _system_prompt(voice)
+    system_prompt = _system_prompt(voice, options.language, options.persona)
 
     try:
         response = client.messages.create(
-            model=MODEL,
+            model=options.model or DEFAULT_MODEL,
             max_tokens=MAX_TOKENS,
             system=system_prompt,
             messages=history + [_user_message(question, image)]
@@ -41,13 +53,13 @@ def generate_answer(history, question, voice=False, image=None):
     return "".join(block.text for block in response.content if block.type == "text")
 
 
-def stream_answer(history, question, voice=False, image=None):
+def stream_answer(history, question, voice=False, image=None, options: LLMOptions | None = None):
     """Like generate_answer, but yields the answer text piece by piece as it is generated."""
-    system_prompt = _system_prompt(voice)
+    system_prompt = _system_prompt(voice, options.language, options.persona)
 
     try:
         with client.messages.stream(
-            model=MODEL,
+            model=options.model or DEFAULT_MODEL,
             max_tokens=MAX_TOKENS,
             system=system_prompt,
             messages=history + [_user_message(question, image)]
@@ -57,9 +69,11 @@ def stream_answer(history, question, voice=False, image=None):
         raise LLMError(str(e)) from e
 
 
-def _system_prompt(voice):
+def _system_prompt(voice, language, persona):
     """Build the system prompt, adding the spoken-answer rules when voice is True."""
-    system_prompt = LANGUAGE_PROMPT
+    system_prompt = LANGUAGE_PROMPTS.get(language, LANGUAGE_PROMPTS["es"])
+    if persona:
+        system_prompt += "\n" + persona
     if voice:
         system_prompt += "\n" + VOICE_PROMPT
     return system_prompt
