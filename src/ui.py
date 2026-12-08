@@ -5,6 +5,7 @@ import threading
 import tkinter as tk
 import unicodedata
 
+from src.api_client import get_settings, update_settings
 from src.assistant import ask, new_conversation, load_conversation, speaker
 from src.backend_launcher import ensure_backend, stop_backend
 from src.hotkeys import PushToTalk, start_hotkey
@@ -48,8 +49,8 @@ class InputWindow:
 
         tk.Button(self.root, text="Nueva conversación", command=self.on_new_conversation).pack()
 
-        self.voice_response = tk.BooleanVar(value=True)
-        tk.Checkbutton(self.root, text="Respuesta por voz", variable=self.voice_response).pack()
+        self.voice_response = tk.BooleanVar(value=False)  # Real value is loaded in run(), once the backend is up
+        tk.Checkbutton(self.root, text="Respuesta por voz", variable=self.voice_response, command=self.on_voice_toggled).pack()
 
         self.include_capture = tk.BooleanVar(value=True)
         tk.Checkbutton(self.root, text="Incluir captura", variable=self.include_capture).pack()
@@ -83,6 +84,8 @@ class InputWindow:
     def run(self):
         """Load the chat history, start the hotkey listener and the Tk main loop (blocks until quit)."""
         self.backend = ensure_backend()
+        self.settings = get_settings()
+        self.voice_response.set(self.settings["voice_enabled"])
         load_conversation()
         self.listener = start_hotkey(lambda: self.events.put("show"))
         self.ptt = PushToTalk(lambda: self.events.put("ptt_down"), lambda: self.events.put("ptt_up"))
@@ -146,6 +149,10 @@ class InputWindow:
             return
         new_conversation()
 
+    def on_voice_toggled(self):
+        """Save the voice checkbox in the backend every time the user clicks it."""
+        update_settings(voice_enabled=self.voice_response.get())
+
     # --- Internal ---
 
     def _ask_in_background(self, question, image, voice):
@@ -190,7 +197,7 @@ class InputWindow:
     def _voice_in_background(self, audio, voice, image):
         """Runs in a worker thread: transcribe the recording, then ask the assistant."""
         try:
-            text = transcribe(audio)
+            text = transcribe(audio, self.settings["language"])
             if not text:  # Only silence or noise
                 return
             print(f"> {text}")

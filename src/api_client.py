@@ -31,6 +31,13 @@ def get_messages(conversation_id, limit=None):
     return response.json()
 
 
+def get_settings():
+    """Get the app settings from the backend."""
+    response = http_client.get("/settings")
+    response.raise_for_status()
+    return response.json()
+
+
 def chat_stream(conversation_id, question, voice=False, image=None):
     """Ask the backend (with an optional base64 screenshot) and yield the answer text as it arrives."""
     url = f"/conversations/{conversation_id}/chat/stream"
@@ -48,6 +55,13 @@ def is_backend_up():
         return http_client.get("/health", timeout=1.0).is_success
     except httpx.HTTPError:
         return False
+
+
+def update_settings(**changes):
+    """Change only the given settings, e.g. update_settings(voice_enabled=True), and return them all."""
+    response = http_client.patch("/settings", json=changes)
+    response.raise_for_status()
+    return response.json()
 
 
 if __name__ == "__main__":

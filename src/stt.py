@@ -98,10 +98,10 @@ class Recorder:
         self._chunks.append(indata.copy())
 
 
-def transcribe(audio: np.ndarray) -> str:
+def transcribe(audio: np.ndarray, language: str = LANGUAGE) -> str:
     """Return the text spoken in `audio`, or an empty string if nobody spoke."""
     # vad_filter skips the silent parts before transcribing
-    segments, _ = model.transcribe(audio, language=LANGUAGE, vad_filter=True)
+    segments, _ = model.transcribe(audio, language, vad_filter=True)
     return "".join(segment.text for segment in segments).strip()
 
 
