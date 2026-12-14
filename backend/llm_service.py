@@ -4,6 +4,8 @@ import anthropic
 from dataclasses import dataclass
 from dotenv import load_dotenv
 
+from backend.tools import TOOLS, ToolError, run_tool
+
 
 class LLMError(Exception):
     """Raised when the AI provider fails, whatever provider it is."""
@@ -23,6 +25,13 @@ VOICE_PROMPT = (
     "to go into more detail."
 )
 MAX_TOKENS = 2048
+MAX_TOOL_ROUNDS = 5  # Safety limit: AI calls in a row for one question
+
+# Tools in the provider's format. Built once, the registry doesn't change at runtime
+TOOL_DEFINITIONS = [
+    {"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in TOOLS.values()
+]
+
 
 load_dotenv()  # Reads ANTHROPIC_API_KEY from .env
 client = anthropic.Anthropic()
@@ -37,34 +46,36 @@ class LLMOptions:
 
 
 def generate_answer(history, question, voice=False, image=None, options: LLMOptions | None = None):
-    """Send the history plus the new question to the AI and return the answer text."""
-    system_prompt = _system_prompt(voice, options.language, options.persona)
-
-    try:
-        response = client.messages.create(
-            model=options.model or DEFAULT_MODEL,
-            max_tokens=MAX_TOKENS,
-            system=system_prompt,
-            messages=history + [_user_message(question, image)]
-        )
-    except anthropic.APIError as e:
-        raise LLMError(str(e)) from e
-
-    return "".join(block.text for block in response.content if block.type == "text")
+    """Send the history plus the new question to the AI and return the whole answer text."""
+    return "".join(stream_answer(history, question, voice, image, options))
 
 
 def stream_answer(history, question, voice=False, image=None, options: LLMOptions | None = None):
-    """Like generate_answer, but yields the answer text piece by piece as it is generated."""
+    """Yield the answer text as it is generated, running the tools the AI asks for in between."""
+    options = options or LLMOptions()
     system_prompt = _system_prompt(voice, options.language, options.persona)
+    messages = history + [_user_message(question, image)]  # New list: history is not modified
 
     try:
-        with client.messages.stream(
-            model=options.model or DEFAULT_MODEL,
-            max_tokens=MAX_TOKENS,
-            system=system_prompt,
-            messages=history + [_user_message(question, image)]
-        ) as stream:
-            yield from stream.text_stream
+        for round_number in range(MAX_TOOL_ROUNDS):
+            last_round = round_number == MAX_TOOL_ROUNDS - 1
+            with client.messages.stream(
+                model=options.model or DEFAULT_MODEL,
+                max_tokens=MAX_TOKENS,
+                system=system_prompt,
+                tools=TOOL_DEFINITIONS,
+                tool_choice={"type": "none"} if last_round else {"type": "auto"},
+                messages=messages,
+            ) as stream:
+                yield from stream.text_stream
+                response = stream.get_final_message()
+
+            if response.stop_reason != "tool_use":
+                return  # The AI finished its answer
+
+            # Keep the AI's turn exactly as it came (tool calls and thinking), then answer each call
+            messages.append({"role": "assistant", "content": response.content})
+            messages.append({"role": "user", "content": _run_tool_calls(response.content)})
     except anthropic.APIError as e:
         raise LLMError(str(e)) from e
 
@@ -87,3 +98,17 @@ def _user_message(question, image=None):
         "source": {"type": "base64", "media_type": "image/png", "data": image},
     })
     return {"role": "user", "content": content}
+
+
+def _run_tool_calls(content):
+    """Run every tool the AI asked for and return the results, all in one list."""
+    results = []
+    for block in content:
+        if block.type != "tool_use":
+            continue
+        try:
+            output, is_error = run_tool(block.name, block.input), False
+        except ToolError as e:
+            output, is_error = str(e), True
+        results.append({"type": "tool_result", "tool_use_id": block.id, "content": output, "is_error": is_error})
+    return results
