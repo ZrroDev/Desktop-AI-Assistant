@@ -24,7 +24,7 @@ VOICE_PROMPT = (
     "code, URLs or emojis. If the question needs a longer answer, give the key point and offer "
     "to go into more detail."
 )
-MAX_TOKENS = 2048
+MAX_TOKENS = 16000
 MAX_TOOL_ROUNDS = 5  # Safety limit: AI calls in a row for one question
 
 # Tools in the provider's format. Built once, the registry doesn't change at runtime
