@@ -1,0 +1,24 @@
+name: Tests
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [main]
+    
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+                
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run Tests
+        run: pytest
