@@ -76,7 +76,7 @@ def test_list_documents_when_folder_is_missing(tmp_path, monkeypatch):
 
 def test_read_document_returns_content(docs_dir):
     (docs_dir / "2026-01-01_notes.md").write_text("# Notes", encoding="utf-8")
-    assert tools.run_tool("read_document", {"name": "2026-01-01_notes.md"}) == 0
+    assert tools.run_tool("read_document", {"name": "2026-01-01_notes.md"}) == "# Notes"
 
 
 def test_read_document_rejects_paths_outside_docs(docs_dir):
