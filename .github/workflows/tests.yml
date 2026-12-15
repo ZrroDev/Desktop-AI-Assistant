@@ -5,7 +5,7 @@ on:
     branches: [dev, main]
   pull_request:
     branches: [main]
-    
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-                
+
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
