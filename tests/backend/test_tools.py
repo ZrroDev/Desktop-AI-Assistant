@@ -61,3 +61,24 @@ def test_save_document_cannot_escape_docs_dir(docs_dir):
 
 def test_slugify_falls_back_when_nothing_is_left():
     assert tools._slugify("¿?") == "document"
+
+
+def test_list_documents_newest_first(docs_dir):
+    (docs_dir / "2026-01-01_old.md").write_text("a", encoding="utf-8")
+    (docs_dir / "2026-02-01_new.md").write_text("b", encoding="utf-8")
+    assert tools.list_documents().splitlines() == ["2026-02-01_new.md", "2026-01-01_old.md"]
+
+
+def test_list_documents_when_folder_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "DOCS_DIR", tmp_path / "missing")
+    assert tools.list_documents() == "No documents saved yet."
+
+
+def test_read_document_returns_content(docs_dir):
+    (docs_dir / "2026-01-01_notes.md").write_text("# Notes", encoding="utf-8")
+    assert tools.run_tool("read_document", {"name": "2026-01-01_notes.md"}) == "# Notes"
+
+
+def test_read_document_rejects_paths_outside_docs(docs_dir):
+    with pytest.raises(tools.ToolError, match="Invalid document name"):
+        tools.run_tool("read_document", {"name": "../../.env"})

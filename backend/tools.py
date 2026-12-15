@@ -11,6 +11,7 @@ from typing import Callable
 
 DOCS_DIR = Path(__file__).resolve().parent.parent / "generated" / "docs"
 MAX_SLUG_LENGTH = 60
+MAX_DOCUMENT_CHARS = 50_000  # Long documents are cut so one read can't fill the AI's context
 
 
 class ToolError(Exception):
@@ -46,6 +47,24 @@ def _slugify(text: str) -> str:
     return slug[:MAX_SLUG_LENGTH].rstrip("-") or "document"
 
 
+def list_documents() -> str:
+    """Return the saved documents' file names, newest first, one per line."""
+    if not DOCS_DIR.exists():
+        return "No documents saved yet."
+    names = sorted((path.name for path in DOCS_DIR.glob("*.md")), reverse=True)
+    return "\n".join(names) or "No documents saved yet"
+
+
+def read_document(name:str) -> str:
+    """Return the content of a saved document, given its file name."""
+    path = (DOCS_DIR / name).resolve()
+    if path.parent != DOCS_DIR.resolve() or path.suffix != ".md":
+        raise ToolError(f"Invalid document name: {name}")
+    if not path.is_file():
+        raise ToolError(f"Document not found: {name}")
+    return path.read_text(encoding="utf-8")[:MAX_DOCUMENT_CHARS]
+
+
 TOOLS = {tool.name: tool for tool in [
     Tool(
         name="get_current_time",
@@ -70,7 +89,24 @@ TOOLS = {tool.name: tool for tool in [
             "additionalProperties": False,
         },
         function=save_document,
-    )
+    ),
+    Tool(
+        name="list_documents",
+        description="List the documents saved with save_document, newest first. Use it when the user asks which documents exist or mentions an earlier document.",
+        input_schema={"type": "object", "properties": {}, "additionalProperties": False},
+        function=list_documents,
+    ),
+    Tool(
+        name="read_document",
+        description="Read a saved document by its exact file name, as given by list_documents or save_document. Use it to review, summarize or extend an existing document.",
+        input_schema={
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "File name, e.g. 2026-12-14_20_26_47_notes.md"}},
+            "required": ["name"],
+            "additionalProperties": False,
+        },
+        function=read_document,
+    ),
 ]}
 
 
