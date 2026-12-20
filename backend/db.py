@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -14,13 +16,14 @@ DB_FILE = PROJECT_ROOT / "generated" / "assistant.db"
 # One engine for the whole app; it opens connections only when they are needed.
 # To switch to Postgres, change the URL (and drop connect_args, it is SQLite only).
 # check_same_thread=False: FastAPI runs requests on several threads, SQLite blocks that by default
-engine = create_engine(f"sqlite:///{DB_FILE}", connect_args={"check_same_thread": False})
+DATABASE_URL = f"sqlite:///{DB_FILE}"
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
 
 def create_db():
     """Create the database file and any missing tables (existing tables are left as they are)."""
     DB_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SQLModel.metadata.create_all(engine)
+    command.upgrade(Config(PROJECT_ROOT / "alembic.ini"), "head")
 
 
 def get_session():

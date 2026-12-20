@@ -19,6 +19,10 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
-
+      
+      - name: Check migrations match the models
+        run: |
+          alembic upgrade head
+          alembic check
       - name: Run Tests
         run: pytest
