@@ -1,3 +1,5 @@
+"""Alembic entry point: connects migrations to the backend's models and database."""
+
 from logging.config import fileConfig
 
 from sqlalchemy import create_engine
@@ -5,45 +7,26 @@ from sqlalchemy import pool
 from alembic import context
 from sqlmodel import SQLModel
 
-from backend import models  # noqa: F401  (registra las tablas en SQLModel.metadata)
+from backend import models  # noqa: F401  (registers the tables in SQLModel.metadata)
 from backend.db import DATABASE_URL, DB_FILE
 
-# SQLite crea el archivo, pero no su carpeta
+# SQLite creates the file, but not its folder
 DB_FILE.parent.mkdir(parents=True, exist_ok=True)
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
+# Settings read from alembic.ini
 config = context.config
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
+# Logging setup from alembic.ini.
+# disable_existing_loggers=False: keep uvicorn's logs when migrations run on startup
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
+# Models' blueprint: autogenerate compares it with the real database
 target_metadata = SQLModel.metadata
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    This configures the context with just a URL
-    and not an Engine, though an Engine is acceptable
-    here as well.  By skipping the Engine creation
-    we don't even need a DBAPI to be available.
-
-    Calls to context.execute() here emit the given string to the
-    script output.
-
-    """
+    """Write the migrations as SQL instead of running them (alembic upgrade --sql)."""
     context.configure(
         url=DATABASE_URL,
         target_metadata=target_metadata,
@@ -56,15 +39,16 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
+    """Run the migrations against the database.
 
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
+    Uses its own engine, without the app's foreign-key listener: batch mode recreates
+    tables, and with foreign keys on, dropping the old conversation table would
+    cascade-delete every message. NullPool: one connection, closed when done.
     """
     connectable = create_engine(DATABASE_URL, poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
+        # render_as_batch: SQLite can't ALTER most columns, so copy to a new table instead
         context.configure(
             connection=connection, target_metadata=target_metadata, render_as_batch=True
         )
